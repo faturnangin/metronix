@@ -1,16 +1,14 @@
 ﻿# MetroNix writes this file for the chosen GPU driver. Remove this line and the file is yours.
-# Default Android (Vulkan) via Mesa Venus + zero-copy AHB DMA-BUF — 60 FPS on X11
+# Default Android (Vulkan) via Mesa Venus + zero-copy AHB DMA-BUF — Retina 3200x2136, no exit_code=11
 --enable-unsafe-webgpu
 --use-gl=angle
 --use-angle=vulkan
---enable-features=Vulkan,DefaultANGLEVulkan
+--enable-features=DefaultANGLEVulkan
 --ignore-gpu-blocklist
---disable-gpu-compositing
 --ozone-platform=x11
 --touch-events=enabled
 --gpu-disk-cache-size-kb=262144
 --disable-dev-shm-usage
---disable-accelerated-video-decode
 --no-sandbox
 --test-type
 --force-device-scale-factor=2
