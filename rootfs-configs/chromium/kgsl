@@ -1,11 +1,11 @@
 ﻿# MetroNix writes this file for the chosen GPU driver. Remove this line and the file is yours.
-# Turnip A8xx (KGSL) — Vulkan & WebGPU for Snapdragon/Adreno
+# Turnip A8xx (KGSL) — Vulkan & WebGPU on native Wayland (avoids Xwayland hang/exit_code=11)
 --enable-unsafe-webgpu
 --enable-features=Vulkan,DefaultANGLEVulkan,VulkanFromANGLE
 --use-angle=vulkan
 --ignore-gpu-blocklist
 --disable-gpu-compositing
---ozone-platform=x11
+--ozone-platform=wayland
 --touch-events=enabled
 --gpu-disk-cache-size-kb=262144
 --disable-dev-shm-usage
