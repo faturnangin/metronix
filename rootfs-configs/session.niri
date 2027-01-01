@@ -1,0 +1,61 @@
+#!/bin/bash
+# MetroNix niri (scrollable-tiling) DIRECT on Xorg (nixbox_drv.so) — ZERO Sway, ZERO nixbox-wl!
+. /etc/profile.d/nixbox.sh; L=/var/log/nixbox; cd ~
+rm -f /dev/shm/nixbox-gpu
+[ "$NIXBOX_GPU" != kgsl ] || { head -c 4096 /dev/zero > /dev/shm/nixbox-gpu; chmod 666 /dev/shm/nixbox-gpu; }
+rm -f /run/nixbox/mic $L/pulse.log
+for f in speaker mic-wanted; do [ -p /run/nixbox/$f ] || mkfifo /run/nixbox/$f; done
+[ -S /run/user/1000/bus ] || dbus-daemon --session --address=$DBUS_SESSION_BUS_ADDRESS --fork --nopidfile 2>$L/dbus.log
+pulseaudio -n -F /etc/pulse/nixbox.pa --daemonize=no --exit-idle-time=-1 --disable-shm=yes --log-target=file:$L/pulse.log 2>/dev/null &
+{ sleep 2; on=0; while read -r _; do n=0; pactl list short source-outputs | grep -q . && n=1; [ $n = $on ] || { on=$n; echo -n $n; }; done < <(echo; exec pactl subscribe 2>/dev/null | grep --line-buffered source-output); } > /run/nixbox/mic-wanted &
+
+# Decoupled dev auto-runner
+setsid /usr/lib/nixbox/vkh_runner.sh </dev/null >/dev/null 2>&1 &
+
+# Read Resolution & UI Scaling written by MetroNix Android Settings
+RES_DIV=$(cat /run/nixbox/res-divide 2>/dev/null || echo "${NIXBOX_RES_DIVIDE:-1}")
+UI_SCALE=$(cat /run/nixbox/ui-scale 2>/dev/null || echo "${NIXBOX_UI_SCALE:-2.0}")
+[ "$RES_DIV" = "2" ] && GDK_SC=1 || GDK_SC=2
+# Sync Waybar/Dock GDK_SCALE inside niri config.kdl
+if [ -f /home/nixbox/.config/niri/config.kdl ]; then
+    sed -i "s/GDK_SCALE=[0-9.]*/GDK_SCALE=$GDK_SC/g" /home/nixbox/.config/niri/config.kdl
+fi
+# Sync Chromium flags force-device-scale-factor
+if [ -f /home/nixbox/.config/chromium-flags.conf ]; then
+    sed -i "s/--force-device-scale-factor=[0-9.]*/--force-device-scale-factor=$UI_SCALE/g" /home/nixbox/.config/chromium-flags.conf
+fi
+export GDK_SCALE=$GDK_SC
+export NIXBOX_UI_SCALE="$UI_SCALE"
+export NIXBOX_RES_DIVIDE="$RES_DIV"
+
+export XDG_SESSION_TYPE=wayland
+export XDG_CURRENT_DESKTOP=niri
+export MOZ_ENABLE_WAYLAND=1
+export ELECTRON_OZONE_PLATFORM_HINT=wayland
+export GLYCIN_DISABLE_SANDBOX=1
+
+# Direct Xorg :0 using nixbox_drv.so -> Android SurfaceView
+rm -f /tmp/.X0-lock /tmp/.X11-unix/X0
+/usr/lib/Xorg :0 -config /etc/X11/xorg.conf.d/10-nixbox.conf -logfile $L/Xorg.log -noreset -nolisten tcp >$L/xorg.out 2>&1 &
+XPID=$!
+for i in {1..100}; do [ -S /tmp/.X11-unix/X0 ] && break; sleep 0.05; done
+
+# Select GPU EGL backend for niri (Zink on Venus/Turnip, softpipe on CPU)
+if [ "$NIXBOX_GPU" = "cpu" ]; then
+    NIRI_GL="LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=softpipe"
+elif [ "$NIXBOX_GPU" = "kgsl" ]; then
+    NIRI_GL="VK_DRIVER_FILES=/usr/share/vulkan/icd.d/freedreno_icd.aarch64.json MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink MESA_VK_WSI_DEBUG=sw"
+else
+    NIRI_GL="VK_DRIVER_FILES=/usr/share/vulkan/icd.d/virtio_icd.json VTEST_SOCKET_NAME=/run/nixbox/venus.sock MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink MESA_VK_WSI_DEBUG=sw"
+fi
+
+# Launch niri fullscreen directly on Xorg :0 (ZERO Sway!)
+rm -f /run/user/1000/niri*.sock /run/user/1000/wayland-1*
+env -u WAYLAND_DISPLAY DISPLAY=:0 XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" \
+  WINIT_UNIX_BACKEND=x11 $NIRI_GL \
+  setsid /usr/bin/niri -c /home/nixbox/.config/niri/config.kdl >$L/niri.log 2>&1 &
+NPID=$!
+(sleep 1.5; /usr/local/bin/niri-fit) >/var/log/nixbox/niri-fit.log 2>&1 &
+
+wait $XPID
+kill -- -$NPID 2>/dev/null || true

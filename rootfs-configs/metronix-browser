@@ -1,0 +1,14 @@
+﻿#!/bin/sh
+# Launch Chromium on niri's X11 (:1 via xwayland-satellite) with zero 25s UPower DBus hang
+NIXBOX_GPU=$(cat /run/nixbox/gpu-mode 2>/dev/null || echo vulkan)
+UI_SCALE=$(cat /run/nixbox/ui-scale 2>/dev/null || echo 1.0)
+if [ "$NIXBOX_GPU" = "kgsl" ]; then
+  VK_ENV="VK_DRIVER_FILES=/usr/share/vulkan/icd.d/freedreno_icd.aarch64.json MESA_VK_WSI_DEBUG=sw"
+elif [ "$NIXBOX_GPU" = "cpu" ]; then
+  VK_ENV="LIBGL_ALWAYS_SOFTWARE=1"
+else
+  VK_ENV="VK_DRIVER_FILES=/usr/share/vulkan/icd.d/virtio_icd.json VTEST_SOCKET_NAME=/run/nixbox/venus.sock MESA_VK_WSI_DEBUG=sw"
+fi
+exec env -u WAYLAND_DISPLAY DISPLAY=:1 XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/1000}" \
+  $VK_ENV DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent TZ=Asia/Makassar \
+  chromium --force-device-scale-factor="$UI_SCALE" "$@"

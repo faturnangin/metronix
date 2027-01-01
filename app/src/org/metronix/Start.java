@@ -213,7 +213,7 @@ public class Start extends Activity {
         LinearLayout p = column();
         p.setPadding(dp(24), dp(24), dp(24), dp(36));
 
-        TextView ey = text("WAYLAND DESKTOP  ·  METRO UI  ·  MESA VENUS", 11, INK3, true);
+        TextView ey = text("WAYLAND DESKTOP  ·  NIRI  ·  MESA VENUS", 11, INK3, true);
         ey.setLetterSpacing(0.09f);
         p.addView(ey);
         TextView h1 = text("Linux desktop on " + Phone.model(), 30, INK, false);
@@ -251,7 +251,7 @@ public class Start extends Activity {
         advanced.setVisibility(View.GONE);
         p.addView(advanced, wide(dp(8)));
 
-        TextView foot = text("MetroNix " + version + "  ·  Sway + Waybar + Mesa Venus / Turnip", 12, INK3, false);
+        TextView foot = text("MetroNix " + version + "  ·  niri + Waybar + Mesa Venus / Turnip", 12, INK3, false);
         p.addView(foot, wide(dp(20)));
 
         LinearLayout mid = column();
@@ -358,7 +358,8 @@ public class Start extends Activity {
         android.util.DisplayMetrics d = new android.util.DisplayMetrics();
         getDisplay().getRealMetrics(d);
         int w = d.widthPixels, h = d.heightPixels;
-        choice(c, "Resolution", "scale", new Object[] { 1, 2 }, new String[] { "0.5x  " + w / 2 + " × " + h / 2, "1x  " + w + " × " + h }, 2);
+        choice(c, "Resolution", "scale", new Object[] { 1, 2 }, new String[] { "0.5×  " + w / 2 + " × " + h / 2 + " (Fast)", "1×  " + w + " × " + h + " (Sharp)" }, 2);
+        choice(c, "UI Scaling", "ui_scale", new Object[] { "1.0", "1.25", "1.5", "2.0" }, new String[] { "1.0×", "1.25×", "1.5×", "2.0×" }, Settings.uiScale(this));
 
         List<Object> v = new ArrayList<>(List.of(0));
         List<String> n = new ArrayList<>(List.of("Max"));
@@ -369,7 +370,7 @@ public class Start extends Activity {
         c.addView(sectionLabel("Native Vulkan Backend (PocketNT-style)"), wide(dp(14)));
         vkToggle = column();
         c.addView(vkToggle);
-        vkStatus = text("vkhost.sock: …   ·   vkpresent.sock: …", 12, INK3, false);
+        vkStatus = text("Mesa Venus: …   ·   Turnip: …   ·   niri scrollable-tiling", 12, INK3, false);
         c.addView(vkStatus, wide(dp(6)));
 
         c.addView(divider(), wide(dp(16)));

@@ -1,0 +1,104 @@
+﻿// MetroNix scrollable-tiling Wayland config (niri 26.12)
+prefer-no-csd
+
+hotkey-overlay {
+    skip-at-startup
+}
+
+input {
+    keyboard {
+        xkb {
+            layout "us"
+        }
+    }
+    touchpad {
+        tap
+        natural-scroll
+    }
+    mouse {
+        natural-scroll
+    }
+}
+
+output "winit" {
+    scale 1.0
+}
+
+layout {
+    gaps 8
+    center-focused-column "never"
+
+    default-column-width { proportion 0.96; }
+
+    preset-column-widths {
+        proportion 0.5
+        proportion 0.75
+        proportion 0.96
+    }
+
+    focus-ring {
+        width 2
+        active-color "#4c86f7"
+        inactive-color "#263450"
+    }
+
+    border {
+        off
+    }
+}
+
+animations {
+    slowdown 0.6
+}
+
+spawn-at-startup "foot" "--server"
+spawn-at-startup "swaybg" "-i" "/home/nixbox/.local/share/metro-ui/wallpapers/metro-dark-grid.png" "-m" "fill"
+spawn-at-startup "env" "GDK_SCALE=1" "waybar" "-c" "/home/nixbox/.config/waybar/config.jsonc" "-s" "/home/nixbox/.config/waybar/style.css"
+spawn-at-startup "env" "GDK_SCALE=1" "waybar" "-c" "/home/nixbox/.config/waybar/dock.jsonc" "-s" "/home/nixbox/.config/waybar/dock.css"
+
+environment {
+    XDG_CURRENT_DESKTOP "niri"
+    XDG_SESSION_TYPE "wayland"
+    MOZ_ENABLE_WAYLAND "1"
+    ELECTRON_OZONE_PLATFORM_HINT "wayland"
+    GLYCIN_DISABLE_SANDBOX "1"
+}
+
+binds {
+    Alt+Return { spawn "footclient"; }
+    Alt+Space { spawn "/usr/local/bin/nixbox-menu"; }
+    Alt+D { spawn "fuzzel"; }
+    Alt+B { spawn "/usr/local/bin/metronix-browser"; }
+    Alt+E { spawn "footclient" "-T" "Files" "-e" "yazi"; }
+    Alt+Q { close-window; }
+    Alt+F { maximize-column; }
+    Alt+Shift+F { fullscreen-window; }
+    Alt+V { toggle-window-floating; }
+    Alt+R { switch-preset-column-width; }
+    Alt+O { toggle-overview; }
+    Alt+Tab { toggle-overview; }
+    Alt+T { spawn "/usr/local/bin/nixbox-theme-set" "toggle"; }
+
+    // Scrollable tiling navigation
+    Alt+Left { focus-column-left; }
+    Alt+Right { focus-column-right; }
+    Alt+H { focus-column-left; }
+    Alt+L { focus-column-right; }
+    Alt+Shift+Left { move-column-left; }
+    Alt+Shift+Right { move-column-right; }
+    Alt+Down { focus-window-down; }
+    Alt+Up { focus-window-up; }
+    Alt+1 { focus-workspace 1; }
+    Alt+2 { focus-workspace 2; }
+    Alt+3 { focus-workspace 3; }
+    Alt+4 { focus-workspace 4; }
+    Alt+Shift+1 { move-column-to-workspace 1; }
+    Alt+Shift+2 { move-column-to-workspace 2; }
+    Alt+Shift+3 { move-column-to-workspace 3; }
+    Alt+Shift+4 { move-column-to-workspace 4; }
+    Alt+WheelScrollDown { focus-column-right; }
+    Alt+WheelScrollUp { focus-column-left; }
+    Alt+Minus { set-column-width "-10%"; }
+    Alt+Equal { set-column-width "+10%"; }
+    Alt+Shift+E { quit; }
+}

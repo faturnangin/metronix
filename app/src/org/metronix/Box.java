@@ -78,14 +78,18 @@ public class Box extends Service {
             installControlWrappers(r);
             for (String f : new String[] { "video0", "video1" }) new File(r + "/dev/" + f).createNewFile();
             chip(r); Phone.batteryFiles(this, r); String gpu = Phone.gpu(this);
+            String uiScale = Settings.uiScale(this);
+            int resDivide = Settings.divide(this);
             try { Files.write(Paths.get(r, "run/nixbox/gpu-mode"), (gpu + "\n").getBytes()); } catch (IOException ignored) { }
+            try { Files.write(Paths.get(r, "run/nixbox/ui-scale"), (uiScale + "\n").getBytes()); } catch (IOException ignored) { }
+            try { Files.write(Paths.get(r, "run/nixbox/res-divide"), (resDivide + "\n").getBytes()); } catch (IOException ignored) { }
             if (gpu.equals("vulkan")) venus(r);
             if (!Native.listen(r + "/run/nixbox/display")) throw new IOException("cannot listen for the desktop");
             Clip.start(getApplicationContext(), r);
             new Thread(() -> control(r), "ctl").start();
         new Thread(() -> syncAndroidState(r), "sync").start(); new Thread(() -> speaker(r), "speaker").start(); new Thread(() -> mic(r), "mic").start(); new Thread(() -> { for (;;) { SystemClock.sleep(10000); Phone.batteryFiles(this, r); } }, "battery").start(); new Thread(new Cameras(this, r), "cameras").start();
             ProcessBuilder b = new ProcessBuilder(lib("nixbox"), r, "0", "/", "/usr/lib/nixbox/init"); b.redirectErrorStream(true); b.environment().clear();
-            b.environment().put("NIXBOX_DPI", "" + Settings.dpi(this)); b.environment().put("NIXBOX_GPU", gpu); if (new File(r, "debug").exists()) b.environment().put("NIXBOX_DEBUG", "1");
+            b.environment().put("NIXBOX_DPI", "" + Settings.dpi(this)); b.environment().put("NIXBOX_GPU", gpu); b.environment().put("NIXBOX_UI_SCALE", uiScale); b.environment().put("NIXBOX_RES_DIVIDE", "" + resDivide); if (new File(r, "debug").exists()) b.environment().put("NIXBOX_DEBUG", "1");
             Process p = b.start(); linux = p; say("Starting the desktop"); long before = Native.frames(); new Thread(() -> picture(p, before), "picture").start();
             try (BufferedReader in = new BufferedReader(new InputStreamReader(p.getInputStream()))) { for (String l; (l = in.readLine()) != null;) Log.i(TAG, l); }
             int code = p.waitFor(); if (linux == p) { trouble = true; say(ended(code)); }
