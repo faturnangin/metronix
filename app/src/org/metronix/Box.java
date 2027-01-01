@@ -169,10 +169,10 @@ public class Box extends Service {
     }
     /** Media speaker pipe needs headroom (64 KB ~ 340 ms) so video/browser CPU spikes never underrun. */
     private static void small(FileDescriptor f) { try { Os.fcntlInt(f, 1031 /* F_SETPIPE_SZ */, 8192); } catch (Exception e) { Log.w(TAG, "pipe", e); } }
-    private static void mediaPipe(FileDescriptor f) { try { Os.fcntlInt(f, 1031 /* F_SETPIPE_SZ */, 65536); } catch (Exception e) { Log.w(TAG, "pipe", e); } }
+    private static void mediaPipe(FileDescriptor f) { try { Os.fcntlInt(f, 1031 /* F_SETPIPE_SZ */, 131072); } catch (Exception e) { Log.w(TAG, "pipe", e); } }
     private void speaker(String r) {
         int rate = 48000, min = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT);
-        AudioTrack t = new AudioTrack.Builder().setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()).setAudioFormat(new AudioFormat.Builder().setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build()).setBufferSizeInBytes(Math.max(min * 4, 32768)).build();
+        AudioTrack t = new AudioTrack.Builder().setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()).setAudioFormat(new AudioFormat.Builder().setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build()).setBufferSizeInBytes(Math.max(min * 6, 65536)).build();
         byte[] b = new byte[3840]; long quiet = 0; boolean playing = false; android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO);
         // read-write, so that the pipe never ends when PulseAudio restarts
         try (RandomAccessFile f = new RandomAccessFile(r + "/run/nixbox/speaker", "rw")) { mediaPipe(f.getFD()); for (;;) {

@@ -101,13 +101,14 @@ public class Main extends Activity implements SurfaceHolder.Callback {
             else if (a == MotionEvent.ACTION_CANCEL) for (int k = 0; k < e.getPointerCount(); k++) touch(2, e, k);
             return true;
         }
+        private int flipY(float rawY) { int h = getHeight(); int y = Math.round(rawY); return h > 0 ? Math.max(0, Math.min(h - 1, h - 1 - y)) : y; }
         private void touch(int what, MotionEvent e, int i) {
-            int id = e.getPointerId(i), x = Math.round(e.getX(i)), y = Math.round(e.getY(i)), at = y << 16 | x & 0xffff; Integer was = fingers.get(id);
+            int id = e.getPointerId(i), x = Math.round(e.getX(i)), y = flipY(e.getY(i)), at = y << 16 | x & 0xffff; Integer was = fingers.get(id);
             if (what == 1 && was != null && was == at) return; if (what == 2) fingers.remove(id); else fingers.put(id, at); Native.send(Native.TOUCH, what, id, x, y);
         }
         @Override public boolean onGenericMotionEvent(MotionEvent e) { return e.isFromSource(InputDevice.SOURCE_MOUSE) ? mouse(e) : super.onGenericMotionEvent(e); }
         private boolean mouse(MotionEvent e) {
-            Native.send(Native.MOVE, Math.round(e.getX()), Math.round(e.getY()), 0, 0);
+            Native.send(Native.MOVE, Math.round(e.getX()), flipY(e.getY()), 0, 0);
             if (e.getActionMasked() == MotionEvent.ACTION_SCROLL) Native.send(Native.SCROLL, Math.round(e.getAxisValue(MotionEvent.AXIS_HSCROLL) * 120), Math.round(-e.getAxisValue(MotionEvent.AXIS_VSCROLL) * 120), 0, 0);
             int now = e.getButtonState(), ch = now ^ buttons; buttons = now; int[][] m = { { MotionEvent.BUTTON_PRIMARY, 1 }, { MotionEvent.BUTTON_TERTIARY, 2 }, { MotionEvent.BUTTON_SECONDARY, 3 } };
             for (int[] b : m) if ((ch & b[0]) != 0) Native.send(Native.BUTTON, b[1], (now & b[0]) != 0 ? 1 : 0, 0, 0); return true;
