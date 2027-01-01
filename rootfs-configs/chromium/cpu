@@ -1,0 +1,10 @@
+﻿# NixBox writes this file for the chosen GPU driver. Remove this line and the file is yours.
+# No GPU: Chromium draws on the processor, WebGL too
+--use-gl=angle
+--use-angle=swiftshader
+--enable-unsafe-swiftshader
+--ozone-platform=x11
+--touch-events=enabled
+# Android lets no app make namespaces or seccomp filters of its own, which Chromium's sandbox is made of
+--no-sandbox
+--test-type

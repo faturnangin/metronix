@@ -1,0 +1,20 @@
+# Build artifacts & local signing keys
+*.apk
+*.idsig
+*.keystore
+*.jks
+build/
+app/classes/
+app/dex/
+app/gen/
+app/res.zip
+app/base.apk
+app/un.apk
+app/al.apk
+
+# Temp & screenshots
+*.png
+*.log
+*.tmp
+.DS_Store
+Thumbs.db

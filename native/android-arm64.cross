@@ -1,0 +1,15 @@
+[binaries]
+c = 'C:/Users/user/AppData/Local/Android/Sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/windows-x86_64/bin/aarch64-linux-android35-clang.cmd'
+cpp = 'C:/Users/user/AppData/Local/Android/Sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/windows-x86_64/bin/aarch64-linux-android35-clang++.cmd'
+ar = 'C:/Users/user/AppData/Local/Android/Sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/windows-x86_64/bin/llvm-ar.exe'
+strip = 'C:/Users/user/AppData/Local/Android/Sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/windows-x86_64/bin/llvm-strip.exe'
+
+[built-in options]
+c_args = ['-O2', '-DANDROID', '-D__ANDROID_API__=35']
+c_link_args = ['-Wl,-z,max-page-size=16384']
+
+[host_machine]
+system = 'android'
+cpu_family = 'aarch64'
+cpu = 'aarch64'
+endian = 'little'

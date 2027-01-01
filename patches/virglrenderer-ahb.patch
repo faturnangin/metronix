@@ -1,0 +1,286 @@
+diff --git a/src/venus/vkr_android.c b/src/venus/vkr_android.c
+index 2bd75d3..00208bc 100644
+--- a/src/venus/vkr_android.c
++++ b/src/venus/vkr_android.c
+@@ -6,9 +6,67 @@
+ #include "vkr_android.h"
+ 
+ #include <android/hardware_buffer.h>
++#include <dlfcn.h>
++#include <unistd.h>
+ 
+ #include "vkr_device.h"
+ 
++typedef struct vkr_native_handle {
++   int version;
++   int numFds;
++   int numInts;
++   int data[];
++} vkr_native_handle_t;
++typedef const vkr_native_handle_t *(*PFN_vkr_AHB_getNativeHandle)(
++   const struct AHardwareBuffer *);
++
++struct AHardwareBuffer *
++vkr_android_alloc_mappable_blob_ahb(uint64_t size, int *out_dmabuf_fd)
++{
++   if (size == 0 || size > UINT32_MAX)
++      return NULL;
++
++   static PFN_vkr_AHB_getNativeHandle get_native_handle;
++   static bool loaded;
++   if (!loaded) {
++      loaded = true;
++      void *nw = dlopen("libnativewindow.so", RTLD_NOW | RTLD_LOCAL);
++      if (nw)
++         get_native_handle =
++            (PFN_vkr_AHB_getNativeHandle)dlsym(nw, "AHardwareBuffer_getNativeHandle");
++   }
++   if (!get_native_handle)
++      return NULL;
++
++   const AHardwareBuffer_Desc desc = {
++      .width = (uint32_t)align(size, getpagesize()),
++      .height = 1,
++      .layers = 1,
++      .format = AHARDWAREBUFFER_FORMAT_BLOB,
++      .usage = AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN |
++               AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN |
++               AHARDWAREBUFFER_USAGE_GPU_DATA_BUFFER,
++   };
++   struct AHardwareBuffer *ahb = NULL;
++   if (AHardwareBuffer_allocate(&desc, &ahb) != 0 || !ahb)
++      return NULL;
++
++   const vkr_native_handle_t *nh = get_native_handle(ahb);
++   if (!nh || nh->numFds <= 0 || nh->data[0] < 0) {
++      AHardwareBuffer_release(ahb);
++      return NULL;
++   }
++
++   int dup_fd = os_dupfd_cloexec(nh->data[0]);
++   if (dup_fd < 0) {
++      AHardwareBuffer_release(ahb);
++      return NULL;
++   }
++
++   *out_dmabuf_fd = dup_fd;
++   return ahb;
++}
++
+ void
+ vkr_ahb_acquire(struct AHardwareBuffer *ahb)
+ {
+diff --git a/src/venus/vkr_android.h b/src/venus/vkr_android.h
+index d6beb31..dd24fa3 100644
+--- a/src/venus/vkr_android.h
++++ b/src/venus/vkr_android.h
+@@ -21,8 +21,17 @@ vkr_android_get_ahb_properties(const struct vkr_device *dev,
+                                struct AHardwareBuffer *ahb,
+                                VkMemoryRequirements *out_mem_reqs);
+ 
++struct AHardwareBuffer *
++vkr_android_alloc_mappable_blob_ahb(uint64_t size, int *out_dmabuf_fd);
++
+ #else
+ 
++static inline struct AHardwareBuffer *
++vkr_android_alloc_mappable_blob_ahb(UNUSED uint64_t size, UNUSED int *out_dmabuf_fd)
++{
++   return NULL;
++}
++
+ static inline void
+ vkr_ahb_acquire(UNUSED struct AHardwareBuffer *ahb)
+ {
+diff --git a/src/venus/vkr_common.c b/src/venus/vkr_common.c
+index f5fd8ee..9ab2bac 100644
+--- a/src/venus/vkr_common.c
++++ b/src/venus/vkr_common.c
+@@ -254,9 +254,15 @@ vkr_debug_init(void)
+ void
+ vkr_log(const char *fmt, ...)
+ {
+-   va_list va;
++   va_list va, va2;
+ 
+    va_start(va, fmt);
++   va_copy(va2, va);
++   fprintf(stderr, "[vkr] ");
++   vfprintf(stderr, fmt, va2);
++   fprintf(stderr, "\n");
++   fflush(stderr);
++   va_end(va2);
+    virgl_prefixed_logv("vkr", VIRGL_LOG_LEVEL_INFO, fmt, va);
+    va_end(va);
+ }
+diff --git a/src/venus/vkr_device_memory.c b/src/venus/vkr_device_memory.c
+index 162255e..f3e619f 100644
+--- a/src/venus/vkr_device_memory.c
++++ b/src/venus/vkr_device_memory.c
+@@ -32,6 +32,7 @@ struct vkr_blob_mem_info {
+    struct vkr_shm *shm;
+ 
+    VkImportAndroidHardwareBufferInfoANDROID ahb;
++   struct AHardwareBuffer *mappable_ahb;
+ 
+    VkExportMemoryAllocateInfo export;
+ 
+@@ -601,6 +602,44 @@ vkr_fix_mappable_info(struct vkr_device *dev,
+    if (physical_dev->use_host_ptr_import)
+       return vkr_fix_alloc_info_with_host_ptr_import(dev, alloc_info, local_info);
+ 
++#ifdef __ANDROID__
++   if (!physical_dev->is_dma_buf_fd_export_supported &&
++       physical_dev->ANDROID_external_memory_android_hardware_buffer &&
++       dev->GetAndroidHardwareBufferPropertiesANDROID) {
++      int dmabuf_fd = -1;
++      struct AHardwareBuffer *ahb =
++         vkr_android_alloc_mappable_blob_ahb(alloc_info->allocationSize, &dmabuf_fd);
++      if (ahb) {
++         VkMemoryRequirements mem_reqs = { 0 };
++         if (vkr_android_get_ahb_properties(dev, ahb, &mem_reqs) == VK_SUCCESS) {
++            const VkMemoryPropertyFlags orig_flags =
++               physical_dev->memory_properties.memoryTypes[alloc_info->memoryTypeIndex]
++                  .propertyFlags;
++            const uint32_t mem_type_idx = vkr_select_mem_type_index(
++               physical_dev, mem_reqs.memoryTypeBits, alloc_info->memoryTypeIndex,
++               orig_flags);
++            if (mem_type_idx < physical_dev->memory_properties.memoryTypeCount) {
++               vkr_sanitize_forced_import_info(alloc_info);
++               local_info->ahb = (VkImportAndroidHardwareBufferInfoANDROID){
++                  .sType = VK_STRUCTURE_TYPE_IMPORT_ANDROID_HARDWARE_BUFFER_INFO_ANDROID,
++                  .pNext = alloc_info->pNext,
++                  .buffer = ahb,
++               };
++               alloc_info->pNext = &local_info->ahb;
++               alloc_info->allocationSize = mem_reqs.size;
++               alloc_info->memoryTypeIndex = mem_type_idx;
++               local_info->mappable_ahb = ahb;
++               local_info->udmabuf_fd = dmabuf_fd;
++               local_info->valid_fd_types = 1 << VIRGL_RESOURCE_FD_DMABUF;
++               return VK_SUCCESS;
++            }
++         }
++         close(dmabuf_fd);
++         vkr_ahb_release(ahb);
++      }
++   }
++#endif
++
+    if (support_export) {
+       VkExternalMemoryHandleTypeFlagBits handle_type;
+       enum virgl_resource_fd_type fd_type;
+@@ -719,6 +758,8 @@ vkr_dispatch_vkAllocateMemory(struct vn_dispatch_context *dispatch,
+       vkr_shm_destroy(blob_info.shm);
+       if (blob_info.ahb.buffer)
+          vkr_ahb_release(blob_info.ahb.buffer);
++      if (blob_info.mappable_ahb)
++         vkr_ahb_release(blob_info.mappable_ahb);
+       return;
+    }
+ 
+@@ -730,6 +771,7 @@ vkr_dispatch_vkAllocateMemory(struct vn_dispatch_context *dispatch,
+    mem->gbm_bo = blob_info.gbm_bo;
+    mem->shm = blob_info.shm;
+    mem->ahb = blob_info.ahb.buffer;
++   mem->mappable_ahb = blob_info.mappable_ahb;
+    mem->allocation_size = alloc_info->allocationSize;
+    mem->memory_type_index = alloc_info->memoryTypeIndex;
+ }
+@@ -898,6 +940,8 @@ vkr_device_memory_release(struct vkr_device_memory *mem)
+ {
+    if (mem->ahb)
+       vkr_ahb_release(mem->ahb);
++   if (mem->mappable_ahb)
++      vkr_ahb_release(mem->mappable_ahb);
+    vkr_shm_destroy(mem->shm);
+    if (mem->gbm_bo)
+       vkr_gbm_bo_destroy(mem->gbm_bo);
+diff --git a/src/venus/vkr_device_memory.h b/src/venus/vkr_device_memory.h
+index f791a19..315773f 100644
+--- a/src/venus/vkr_device_memory.h
++++ b/src/venus/vkr_device_memory.h
+@@ -33,6 +33,9 @@ struct vkr_device_memory {
+    /* Android AHB backing unmappable WSI shared memory */
+    struct AHardwareBuffer *ahb;
+ 
++   /* Android AHB backing mappable memory exported as DMA-BUF via udmabuf_fd */
++   struct AHardwareBuffer *mappable_ahb;
++
+    uint64_t allocation_size;
+    uint32_t memory_type_index;
+ 
+diff --git a/vtest/vtest_renderer.c b/vtest/vtest_renderer.c
+index dd11cf8..6f98304 100644
+--- a/vtest/vtest_renderer.c
++++ b/vtest/vtest_renderer.c
+@@ -41,6 +41,16 @@
+ #include "virgl_context.h"
+ #include "virgl_fence.h"
+ #include "virgl_util.h"
++#ifdef __ANDROID__
++#include <dlfcn.h>
++typedef struct vtest_native_handle {
++   int version;
++   int numFds;
++   int numInts;
++   int data[];
++} vtest_native_handle_t;
++typedef const vtest_native_handle_t *(*PFN_vtest_AHB_getNativeHandle)(const void *);
++#endif
+ 
+ #include <sys/uio.h>
+ #include <sys/socket.h>
+@@ -1430,6 +1440,10 @@ int vtest_resource_create_blob(UNUSED uint32_t length_dw)
+ 
+    ret = virgl_renderer_resource_create_blob(&args);
+    if (ret) {
++      fprintf(stderr, "[vtest] create_blob failed: res=%u blob_mem=%u blob_flags=0x%x size=%llu blob_id=%llu ret=%d\n",
++              args.res_handle, args.blob_mem, args.blob_flags,
++              (unsigned long long)args.size, (unsigned long long)args.blob_id, ret);
++      fflush(stderr);
+       if (fd >= 0)
+          close(fd);
+       vtest_unref_resource(res);
+@@ -1440,12 +1454,40 @@ int vtest_resource_create_blob(UNUSED uint32_t length_dw)
+    if (args.blob_mem == VIRGL_RENDERER_BLOB_MEM_HOST3D) {
+       uint32_t fd_type;
+       ret = virgl_renderer_resource_export_blob(res->res_id, &fd_type, &fd);
++#ifdef __ANDROID__
++      if (ret == -EINVAL) {
++         void *ahb = NULL;
++         if (virgl_renderer_resource_export_ahb(res->res_id, &ahb) == 0 && ahb) {
++            static PFN_vtest_AHB_getNativeHandle get_nh;
++            static bool loaded;
++            if (!loaded) {
++               loaded = true;
++               void *nw = dlopen("libnativewindow.so", RTLD_NOW | RTLD_LOCAL);
++               if (nw)
++                  get_nh = (PFN_vtest_AHB_getNativeHandle)dlsym(nw, "AHardwareBuffer_getNativeHandle");
++            }
++            const vtest_native_handle_t *nh = get_nh ? get_nh(ahb) : NULL;
++            if (nh && nh->numFds > 0 && nh->data[0] >= 0) {
++               fd = fcntl(nh->data[0], F_DUPFD_CLOEXEC, 0);
++               if (fd >= 0) {
++                  fd_type = VIRGL_RENDERER_BLOB_FD_TYPE_DMABUF;
++                  ret = 0;
++               }
++            }
++         }
++      }
++#endif
+       if (ret) {
++         fprintf(stderr, "[vtest] export_blob failed: res=%u ret=%d\n", res->res_id, ret);
++         fflush(stderr);
+          vtest_unref_resource(res);
+          return report_failed_call("virgl_renderer_resource_export_blob", ret);
+       }
+       if (fd_type != VIRGL_RENDERER_BLOB_FD_TYPE_DMABUF &&
+-          fd_type != VIRGL_RENDERER_BLOB_FD_TYPE_SHM) {
++          fd_type != VIRGL_RENDERER_BLOB_FD_TYPE_SHM &&
++          fd_type != VIRGL_RENDERER_BLOB_FD_TYPE_OPAQUE) {
++         fprintf(stderr, "[vtest] export_blob unsupported fd_type=%u\n", fd_type);
++         fflush(stderr);
+          close(fd);
+          vtest_unref_resource(res);
+          return report_failed_call("virgl_renderer_resource_export_blob", -EINVAL);
