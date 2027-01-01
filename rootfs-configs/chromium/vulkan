@@ -1,8 +1,9 @@
-﻿# NixBox writes this file for the chosen GPU driver. Remove this line and the file is yours.
-# Default Android (Vulkan) via Mesa Venus + zero-copy AHardwareBuffer DMA-BUF
+﻿# MetroNix writes this file for the chosen GPU driver. Remove this line and the file is yours.
+# Default Android (Vulkan) via Mesa Venus + zero-copy AHB DMA-BUF — 60 FPS on X11
 --enable-unsafe-webgpu
---enable-features=Vulkan,DefaultANGLEVulkan,VulkanFromANGLE
+--use-gl=angle
 --use-angle=vulkan
+--enable-features=Vulkan,DefaultANGLEVulkan
 --ignore-gpu-blocklist
 --disable-gpu-compositing
 --ozone-platform=x11

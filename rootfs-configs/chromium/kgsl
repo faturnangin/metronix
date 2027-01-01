@@ -1,11 +1,12 @@
 ﻿# MetroNix writes this file for the chosen GPU driver. Remove this line and the file is yours.
-# Turnip A8xx (KGSL) — Vulkan & WebGPU on native Wayland (avoids Xwayland hang/exit_code=11)
+# Turnip A8xx (KGSL) — 60 FPS Vulkan & WebGPU on X11 (without VulkanFromANGLE hang)
 --enable-unsafe-webgpu
---enable-features=Vulkan,DefaultANGLEVulkan,VulkanFromANGLE
+--use-gl=angle
 --use-angle=vulkan
+--enable-features=Vulkan,DefaultANGLEVulkan
 --ignore-gpu-blocklist
 --disable-gpu-compositing
---ozone-platform=wayland
+--ozone-platform=x11
 --touch-events=enabled
 --gpu-disk-cache-size-kb=262144
 --disable-dev-shm-usage
