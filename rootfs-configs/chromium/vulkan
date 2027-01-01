@@ -13,3 +13,4 @@
 --disable-accelerated-video-decode
 --no-sandbox
 --test-type
+--force-device-scale-factor=2

@@ -163,14 +163,15 @@ public class Box extends Service {
             StringBuilder s = new StringBuilder(); for (InetAddress a : p.getDnsServers()) if (!a.isLinkLocalAddress()) s.append("nameserver ").append(a.getHostAddress()).append('\n');
             if (s.length() == 0) s.append("nameserver 1.1.1.1\n"); try { Files.write(Paths.get(r, "etc/resolv.conf"), s.toString().getBytes()); NetworkCapabilities nc = cm.getNetworkCapabilities(n); boolean wifi = nc != null && nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI); Files.write(Paths.get(r, "run/nixbox/net-state"), ((wifi ? "wifi:connected" : "net:connected") + "\n").getBytes()); } catch (IOException e) { Log.w(TAG, "dns", e); } } });
     }
-    /** A pipe holds 64 KB, a third of a second of sound, which would all be delay: 8 KB is 43 ms. */
+    /** Media speaker pipe needs headroom (64 KB ~ 340 ms) so video/browser CPU spikes never underrun. */
     private static void small(FileDescriptor f) { try { Os.fcntlInt(f, 1031 /* F_SETPIPE_SZ */, 8192); } catch (Exception e) { Log.w(TAG, "pipe", e); } }
+    private static void mediaPipe(FileDescriptor f) { try { Os.fcntlInt(f, 1031 /* F_SETPIPE_SZ */, 65536); } catch (Exception e) { Log.w(TAG, "pipe", e); } }
     private void speaker(String r) {
         int rate = 48000, min = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT);
-        AudioTrack t = new AudioTrack.Builder().setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build()).setAudioFormat(new AudioFormat.Builder().setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build()).setBufferSizeInBytes(min * 2).setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY).build();
+        AudioTrack t = new AudioTrack.Builder().setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()).setAudioFormat(new AudioFormat.Builder().setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build()).setBufferSizeInBytes(Math.max(min * 4, 32768)).build();
         byte[] b = new byte[3840]; long quiet = 0; boolean playing = false; android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO);
         // read-write, so that the pipe never ends when PulseAudio restarts
-        try (RandomAccessFile f = new RandomAccessFile(r + "/run/nixbox/speaker", "rw")) { small(f.getFD()); for (;;) {
+        try (RandomAccessFile f = new RandomAccessFile(r + "/run/nixbox/speaker", "rw")) { mediaPipe(f.getFD()); for (;;) {
             f.readFully(b); boolean silent = true; for (byte x : b) if (x != 0) { silent = false; break; }
             quiet = silent ? quiet + b.length : 0; if (quiet > rate * 4 * 2L) { if (playing) { t.pause(); t.flush(); playing = false; } continue; }
             if (!playing) { t.play(); playing = true; } t.write(b, 0, b.length); } } catch (IOException e) { Log.w(TAG, "speaker", e); }

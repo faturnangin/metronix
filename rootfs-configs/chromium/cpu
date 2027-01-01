@@ -8,3 +8,4 @@
 # Android lets no app make namespaces or seccomp filters of its own, which Chromium's sandbox is made of
 --no-sandbox
 --test-type
+--force-device-scale-factor=2
